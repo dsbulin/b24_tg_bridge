@@ -14,12 +14,16 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = process.env.OPENAI_TTS_DIR ?? "audio-openai";
+if (!/^[A-Za-z0-9_-]+$/.test(DIR)) { console.error("OPENAI_TTS_DIR: только имя папки внутри public/, без путей"); process.exit(2); }
 const outDir = join(root, "public", DIR);
 mkdirSync(outDir, { recursive: true });
 const scenes = JSON.parse(readFileSync(join(root, "narration.json"), "utf8"));
 const key = process.env.OPENAI_API_KEY;
 if (!key) { console.error("Не задана переменная окружения OPENAI_API_KEY"); process.exit(2); }
-const base = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com").replace(/\/+$/, "").replace(/\/v1$/, "");
+// Ключ уходит только по https: адрес из окружения проверяется до первого запроса.
+const baseUrl = new URL(process.env.OPENAI_BASE_URL ?? "https://api.openai.com");
+if (baseUrl.protocol !== "https:") { console.error("OPENAI_BASE_URL должен начинаться с https://"); process.exit(2); }
+const base = baseUrl.origin + baseUrl.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
 const VOICE = process.env.OPENAI_TTS_VOICE ?? "ash";
 const MODEL = process.env.OPENAI_TTS_MODEL ?? "gpt-4o-mini-tts";
 const STYLE = process.env.OPENAI_TTS_STYLE ?? "Официальный диктор, русский язык, московское произношение. Подача сухая, нейтральная, деловая: без эмоций, без восторга, без вопросительных и восходящих интонаций, без актёрской игры. Темп быстрый и ровный, как в выпуске новостей. Паузы между предложениями короткие.";
@@ -51,6 +55,7 @@ async function words(file) {
 
 const timing = [];
 for (const s of scenes) {
+  if (!/^[A-Za-z0-9_-]+$/.test(s.id)) throw new Error(`недопустимый id сцены: ${s.id}`);
   const text = plain(s.text);
   const mp3 = join(outDir, `${s.id}.mp3`);
   const meta = join(outDir, `${s.id}.words.json`);

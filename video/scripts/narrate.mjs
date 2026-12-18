@@ -71,6 +71,7 @@ if (!estimateOnly && !voiceId) {
 const timing = [];
 for (let i = 0; i < scenes.length; i++) {
   const s = scenes[i];
+  if (!/^[A-Za-z0-9_-]+$/.test(s.id)) throw new Error(`недопустимый id сцены: ${s.id}`);
   const mp3 = join(audioDir, `${s.id}.mp3`);
   const meta = join(audioDir, `${s.id}.json`);
   if (!estimateOnly && !existsSync(mp3)) {
