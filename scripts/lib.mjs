@@ -56,6 +56,17 @@ export async function tg(token, method, params = {}) {
   return body.result;
 }
 
+// Вызов Telegram с файлом: files — { имя поля: { path, type } }, на файл ссылаются как attach://<имя поля>.
+export async function tgUpload(token, method, params, files) {
+  const form = new FormData();
+  for (const [k, val] of Object.entries(params)) form.set(k, typeof val === "string" ? val : JSON.stringify(val));
+  for (const [k, f] of Object.entries(files)) form.set(k, new Blob([readFileSync(f.path)], { type: f.type }), k);
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", body: form });
+  const body = await res.json();
+  if (!body.ok) throw new Error(`Telegram ${method}: ${body.description}`);
+  return body.result;
+}
+
 // Запрос к боевой базе. Параметры подставляются как литералы SQL с экранированием.
 export function sqlLiteral(v) {
   if (v === null || v === undefined) return "NULL";

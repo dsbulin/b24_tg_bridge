@@ -4,3 +4,8 @@ node_modules/
 .env
 .env.*
 .DS_Store
+video/node_modules/
+video/out/
+video/public/audio-openai/
+# Пробные дорожки озвучки; в ролике используется video/public/audio-openai-formal/
+video/public/audio/

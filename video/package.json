@@ -1,0 +1,27 @@
+{
+  "name": "b24-tg-bridge-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "narrate": "node scripts/narrate.mjs",
+    "render": "remotion render src/index.ts Bridge out/b24-tg-bridge.mp4",
+    "still": "remotion still src/index.ts Bridge",
+    "narrate:openai": "node scripts/narrate-openai.mjs",
+    "fast": "ffmpeg -y -i out/b24-tg-bridge.mp4 -filter_complex \"[0:v]setpts=PTS/1.5,fps=30[v];[0:a]atempo=1.5[a]\" -map \"[v]\" -map \"[a]\" -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart out/b24-tg-bridge-x1.5.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "@remotion/media": "4.0.550",
+    "@types/qrcode": "^1.5.6",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

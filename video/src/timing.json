@@ -1,0 +1,125 @@
+[
+  {
+    "id": "s01",
+    "audio": true,
+    "src": "audio-openai-formal/s01.mp3",
+    "duration": 8.52,
+    "cues": {
+      "title": 0,
+      "open": 4.96,
+      "minutes": 7.12
+    }
+  },
+  {
+    "id": "s02",
+    "audio": true,
+    "src": "audio-openai-formal/s02.mp3",
+    "duration": 15.6,
+    "cues": {
+      "portals": 4.94,
+      "tabs": 9.16,
+      "sink": 10.5,
+      "late": 14.38
+    }
+  },
+  {
+    "id": "s03",
+    "audio": true,
+    "src": "audio-openai-formal/s03.mp3",
+    "duration": 14.21,
+    "cues": {
+      "gather": 0.56,
+      "topics": 5.28,
+      "reply": 9.28,
+      "asYou": 11.62
+    }
+  },
+  {
+    "id": "s04",
+    "audio": true,
+    "src": "audio-openai-formal/s04.mp3",
+    "duration": 19.75,
+    "cues": {
+      "cloud": 3.24,
+      "poll": 6.4,
+      "forward": 12.5,
+      "back": 17.36
+    }
+  },
+  {
+    "id": "s05",
+    "audio": true,
+    "src": "audio-openai-formal/s05.mp3",
+    "duration": 18.12,
+    "cues": {
+      "c1": 3.2,
+      "c2": 4.78,
+      "c3": 6.78,
+      "c4": 8.68,
+      "c5": 13.06
+    }
+  },
+  {
+    "id": "s06",
+    "audio": true,
+    "src": "audio-openai-formal/s06.mp3",
+    "duration": 17.02,
+    "cues": {
+      "noBot": 3.64,
+      "noApp": 4.62,
+      "hook": 7.38,
+      "any": 11.78
+    }
+  },
+  {
+    "id": "s07",
+    "audio": true,
+    "src": "audio-openai-formal/s07.mp3",
+    "duration": 23.21,
+    "cues": {
+      "free": 3.48,
+      "steps": 6.14,
+      "k1": 8.36,
+      "k2": 11.72,
+      "k3": 13.88,
+      "k4": 16.18,
+      "k5": 18.08,
+      "k6": 19.38
+    }
+  },
+  {
+    "id": "s08",
+    "audio": true,
+    "src": "audio-openai-formal/s08.mp3",
+    "duration": 14.9,
+    "cues": {
+      "file": 3.3,
+      "say": 7.86,
+      "run": 10.32,
+      "keys": 13.1
+    }
+  },
+  {
+    "id": "s09",
+    "audio": true,
+    "src": "audio-openai-formal/s09.mp3",
+    "duration": 21.6,
+    "cues": {
+      "q1": 3.54,
+      "q2": 8.14,
+      "q3": 11.36,
+      "q4": 15.14
+    }
+  },
+  {
+    "id": "s10",
+    "audio": true,
+    "src": "audio-openai-formal/s10.mp3",
+    "duration": 7.61,
+    "cues": {
+      "code": 0,
+      "url": 3.6,
+      "take": 6.1
+    }
+  }
+]
