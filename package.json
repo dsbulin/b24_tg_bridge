@@ -1,0 +1,28 @@
+{
+  "name": "b24-tg-bridge",
+  "version": "1.0.0",
+  "description": "Мост чатов Битрикс24 ↔ Telegram: чат портала = топик в личке с ботом. Cloudflare Workers, без бота на портале.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dsbulin/b24_tg_bridge.git"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "setup": "node scripts/setup.mjs",
+    "link": "node scripts/link.mjs",
+    "unlink": "node scripts/unlink.mjs",
+    "history": "node scripts/history.mjs",
+    "whoami": "node scripts/whoami.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.0",
+    "wrangler": "4.176.0"
+  }
+}

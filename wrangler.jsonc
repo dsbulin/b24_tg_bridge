@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "b24-tg-bridge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // Раз в минуту обработчик будит исполнителей порталов (сам опрос — будильником каждые 10 секунд).
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "b24-tg-bridge", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "RUNNER", "class_name": "PortalRunner" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PortalRunner"] }]
+  // Секреты (wrangler secret put): TG_BOT_TOKEN, TG_OWNER_ID, TG_WEBHOOK_SECRET, TG_PATH_SECRET,
+  // B24_<KEY>_WEBHOOK на каждый портал. Имена — в dev.vars.example.
+}

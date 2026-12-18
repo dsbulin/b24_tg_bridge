@@ -1,0 +1,17 @@
+# Скопировать в .dev.vars и заполнить: cp dev.vars.example .dev.vars && chmod 600 .dev.vars
+# .dev.vars в git не попадает. Значения никому не показывать.
+
+# Входящий вебхук владельца на каждый портал, права: im, disk.
+# Имя: B24_<КЛЮЧ ПОРТАЛА>_WEBHOOK — ключ большими буквами, «-» заменить на «_».
+# Ключ вы придумываете сами: acme → B24_ACME_WEBHOOK, acme-kz → B24_ACME_KZ_WEBHOOK.
+B24_ACME_WEBHOOK=
+
+# Токен бота Telegram от @BotFather (новый бот, только под мост)
+TG_BOT_TOKEN=
+# Числовой id вашей учётной записи Telegram: только ему бот отвечает
+TG_OWNER_ID=
+
+# Три строки ниже заполняет scripts/setup.mjs, руками не трогать
+TG_WEBHOOK_SECRET=
+TG_PATH_SECRET=
+BRIDGE_URL=
