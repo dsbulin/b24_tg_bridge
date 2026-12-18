@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мост чатов Битрикс24 ↔ Telegram — ролик</title>
+<meta name="description" content="Двухминутный ролик о мосте чатов Битрикс24 ↔ Telegram: что это, как устроено и как поставить.">
+<meta property="og:title" content="Мост чатов Битрикс24 ↔ Telegram">
+<meta property="og:description" content="Чат портала = топик в личном чате с ботом. Ролик на две минуты.">
+<meta property="og:image" content="https://dsbulin.github.io/b24_tg_bridge/video-cover.png">
+<meta property="og:type" content="video.other">
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #fff; color: #45454b; font: 500 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px 20px; }
+  video { width: min(1180px, 100%); aspect-ratio: 16 / 9; border-radius: 20px; background: #f6f6f9; box-shadow: 0 18px 40px rgba(70, 70, 110, .15); }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  a { padding: 12px 26px; border-radius: 40px; border: 2.5px solid #9c6dc4; color: #9c6dc4; font-weight: 700; text-decoration: none; }
+  a.main { background: #9c6dc4; color: #fff; }
+  a:focus-visible, video:focus-visible { outline: 3px solid #4b74c5; outline-offset: 3px; }
+</style>
+</head>
+<body>
+  <video id="v" src="b24-tg-bridge.mp4" poster="video-cover.png" controls playsinline preload="auto"></video>
+  <div class="row">
+    <a class="main" href="https://github.com/dsbulin/b24_tg_bridge">Открыть репозиторий</a>
+    <a href="https://github.com/dsbulin/b24_tg_bridge#установка">Установка</a>
+  </div>
+  <script>
+    // Пробуем запустить сразу со звуком; если браузер не разрешает — остаётся обложка с кнопкой.
+    document.getElementById("v").play().catch(function () {});
+  </script>
+</body>
+</html>
