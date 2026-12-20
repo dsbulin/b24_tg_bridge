@@ -27,7 +27,7 @@ const members: Member[] = [
 
 const URL = "https://acme.bitrix24.ru/online/?IM_DIALOG=chat42&x=1";
 const menu = (filter: string, list = members) => buildRichMenu({ title: "Проба <моста>", members: list, ownerId: 1, filter }, URL);
-const row = (label: string, who: string) => `<tr><td><code>${label}</code></td><td>${who}</td></tr>`;
+const row = (label: string, who: string) => `<tr><td><tg-button type="copy_text" text="${label}">${label}</tg-button></td><td>${who}</td></tr>`;
 
 describe("меню", () => {
   it("заголовок, свёрнутая инструкция, таблица и цветные кнопки", () => {
@@ -61,12 +61,12 @@ describe("меню", () => {
   it("большой чат обрезается с подсказкой", () => {
     const many: Member[] = Array.from({ length: 450 }, (_, i) => ({ id: 1000 + i, name: `Сотрудник Номер${i}`, last_name: `Номер${i}`, active: true }));
     const html = menu("", many);
-    expect(html.split("<tr>").length - 1).toBeLessThanOrEqual(402);
-    expect(html).toContain("И ещё 50.");
+    expect(html.split("<tr>").length - 1).toBeLessThanOrEqual(202);
+    expect(html).toContain("И ещё 250.");
     expect(html.length).toBeLessThan(32768);
   });
   it("упоминание из меню после копирования становится упоминанием портала", () => {
-    const label = menu("иван").match(/<td><code>(@[^<]+)<\/code><\/td>/)![1];
+    const label = menu("иван").match(/text="(@[^"]+)"/)![1];
     expect(mentionsToBb(`${label}, глянь`)).toBe("[USER=64]Мария Иванова[/USER], глянь");
   });
   it("служебное сообщение с кнопкой «Закрыть»", () => {

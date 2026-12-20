@@ -2,7 +2,7 @@
 import { escapeHtml, mentionLabel } from "./markup";
 
 export const MENU_TTL_MS = 10 * 60_000; // меню и подсказки удаляются сами через 10 минут
-const MAX_ROWS = 400; // в rich-сообщении до 500 блоков, каждая строка таблицы — блок
+const MAX_ROWS = 200; // rich-сообщение: до 500 блоков и 32 768 символов; строка с кнопкой ≈ 120 символов
 
 // «/chat», «/chat@имябота», «/chat часть имени». Остальные тексты — не команда.
 export function parseChatCommand(text: string): { filter: string } | null {
@@ -59,8 +59,13 @@ export function richNotice(text: string, chatUrl?: string): string {
   return `<p>${escapeHtml(text)}</p>${buttons(chatUrl)}`;
 }
 
+// В rich-сообщении моноширинный текст нажатием не копируется (это умеют только обычные сообщения),
+// поэтому упоминание в таблице — кнопка copy_text: нажал — скопировалось.
+function copyButton(label: string): string {
+  return `<tg-button type="copy_text" text="${attr(label)}">${escapeHtml(label)}</tg-button>`;
+}
+
 // Меню: заголовок, свёрнутая инструкция, таблица «упоминание — кто это», кнопки.
-// Упоминание — моноширинное: нажатие копирует его.
 export function buildRichMenu(o: { title: string; members: Member[]; ownerId: number; filter: string }, chatUrl: string): string {
   const people = visibleMembers(o.members);
   const shown = o.filter ? people.filter((u) => norm(memberName(u)).includes(norm(o.filter))) : people;
@@ -77,7 +82,7 @@ export function buildRichMenu(o: { title: string; members: Member[]; ownerId: nu
   ];
   if (rows.length) {
     parts.push(`<table bordered striped compact><tr><th>Упоминание</th><th>Кто это</th></tr>` +
-      rows.map(([label, who]) => `<tr><td><code>${escapeHtml(label)}</code></td><td>${escapeHtml(who)}</td></tr>`).join("") + `</table>`);
+      rows.map(([label, who]) => `<tr><td>${copyButton(label)}</td><td>${escapeHtml(who)}</td></tr>`).join("") + `</table>`);
   }
   if (!shown.length) parts.push("<p>Никого не нашлось. Отправьте /chat без слов, чтобы увидеть всех.</p>");
   if (shown.length > MAX_ROWS) parts.push(`<p>И ещё ${shown.length - MAX_ROWS}. Уточните: /chat часть имени</p>`);
