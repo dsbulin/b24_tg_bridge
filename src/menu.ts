@@ -2,7 +2,9 @@
 import { escapeHtml, mentionLabel } from "./markup";
 
 export const MENU_TTL_MS = 10 * 60_000; // меню и подсказки удаляются сами через 10 минут
-const MAX_ROWS = 200; // rich-сообщение: до 500 блоков и 32 768 символов; строка с кнопкой ≈ 120 символов
+const MAX_ROWS = 200; // rich-сообщение: до 500 блоков
+const ROWS_BUDGET = 28_000; // и до 32 768 символов; остальное — заголовок, инструкция, кнопки
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 // «/chat», «/chat@имябота», «/chat часть имени». Остальные тексты — не команда.
 export function parseChatCommand(text: string): { filter: string } | null {
@@ -69,23 +71,31 @@ function copyButton(label: string): string {
 export function buildRichMenu(o: { title: string; members: Member[]; ownerId: number; filter: string }, chatUrl: string): string {
   const people = visibleMembers(o.members);
   const shown = o.filter ? people.filter((u) => norm(memberName(u)).includes(norm(o.filter))) : people;
-  const rows = o.filter ? [] : [["@все", "весь чат"]];
+  // Поля из портала обрезаются, а строки добавляются, пока сообщение укладывается в предел Telegram:
+  // длинные должности не должны сделать меню неотправляемым.
+  const row = (label: string, who: string) => `<tr><td>${copyButton(label)}</td><td>${escapeHtml(who)}</td></tr>`;
+  const rows = o.filter ? [] : [row("@все", "весь чат")];
+  let size = rows.join("").length;
   for (const u of shown.slice(0, MAX_ROWS)) {
-    const who = [Number(u.id) === o.ownerId ? "вы" : (u.work_position ?? "").trim(),
+    const who = [Number(u.id) === o.ownerId ? "вы" : cut((u.work_position ?? "").trim(), 80),
       u.extranet || u.type === "extranet" || u.type === "guest" ? "внешний" : ""].filter(Boolean).join(" · ");
-    rows.push([mentionLabel(memberName(u), u.id), who || "—"]);
+    const r = row(mentionLabel(cut(memberName(u), 60), u.id), who || "—");
+    if (size + r.length > ROWS_BUDGET) break;
+    rows.push(r);
+    size += r.length;
   }
+  const listed = rows.length - (o.filter ? 0 : 1);
   const parts = [
-    `<h3>${escapeHtml(o.title)}</h3>`,
-    `<p>${o.filter ? `С «${escapeHtml(o.filter)}» в имени: ${shown.length} из ${people.length}` : `Участников: ${people.length}`}</p>`,
+    `<h3>${escapeHtml(cut(o.title, 200))}</h3>`,
+    `<p>${o.filter ? `С «${escapeHtml(cut(o.filter, 50))}» в имени: ${shown.length} из ${people.length}` : `Участников: ${people.length}`}</p>`,
     `<details><summary>Как упомянуть человека</summary><p>${escapeHtml(HOW_TO)}</p></details>`,
   ];
   if (rows.length) {
     parts.push(`<table bordered striped compact><tr><th>Упоминание</th><th>Кто это</th></tr>` +
-      rows.map(([label, who]) => `<tr><td>${copyButton(label)}</td><td>${escapeHtml(who)}</td></tr>`).join("") + `</table>`);
+      rows.join("") + `</table>`);
   }
   if (!shown.length) parts.push("<p>Никого не нашлось. Отправьте /chat без слов, чтобы увидеть всех.</p>");
-  if (shown.length > MAX_ROWS) parts.push(`<p>И ещё ${shown.length - MAX_ROWS}. Уточните: /chat часть имени</p>`);
+  if (shown.length > listed) parts.push(`<p>И ещё ${shown.length - listed}. Уточните: /chat часть имени</p>`);
   parts.push(buttons(chatUrl));
   return parts.join("");
 }

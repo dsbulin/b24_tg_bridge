@@ -72,4 +72,11 @@ describe("меню", () => {
   it("служебное сообщение с кнопкой «Закрыть»", () => {
     expect(richNotice("Текст <1>")).toBe('<p>Текст &lt;1&gt;</p><tg-button-row align="center"><tg-button type="callback_data" style="danger" data="close">Закрыть</tg-button></tg-button-row>');
   });
+  it("длинные должности и имена не выводят меню за предел Telegram", () => {
+    const huge: Member[] = Array.from({ length: 200 }, (_, i) => ({ id: 5000 + i, name: "Я".repeat(300) + i, last_name: "Я", work_position: "<&>".repeat(500), active: true }));
+    const html = menu("", huge);
+    expect(html.length).toBeLessThan(32768);
+    expect(html).toMatch(/И ещё \d+\./);
+    expect(html).toContain("Закрыть</tg-button>");
+  });
 });
