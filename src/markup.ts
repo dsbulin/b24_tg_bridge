@@ -33,8 +33,12 @@ export function bbToHtml(bb: string): string {
       safeHref(unescapeHtml(href)) ? `<a href="${escapeAttr(unescapeHtml(href))}">${text}</a>` : `${text} (${href})`)
     .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, (_m, href: string) =>
       safeHref(unescapeHtml(href)) ? `<a href="${escapeAttr(unescapeHtml(href))}">${href}</a>` : href)
-    .replace(/\[user=all[^\]]*\]([\s\S]*?)\[\/user\]/gi, "@все")
-    .replace(/\[user=all[^\]]*\]/gi, "@все")
+    .replace(/\[user=all[^\]]*\]([\s\S]*?)\[\/user\]/gi, "<code>@все</code>")
+    .replace(/\[user=all[^\]]*\]/gi, "<code>@все</code>")
+    // Упоминание — моноширинная метка «@Имя [id]»: в Telegram нажатие копирует её,
+    // а вставленная в ответ метка снова становится упоминанием (mentionsToBb).
+    .replace(/\[user=(\d+)[^\]]*\]([\s\S]*?)\[\/user\]/gi, (_m, id: string, name: string) =>
+      `<code>${mentionLabel(name.replace(/<[^>]+>/g, ""), id)}</code>`)
     .replace(/\[user=[^\]]*\]([\s\S]*?)\[\/user\]/gi, (_m, name: string) => `<b>${name}</b>`)
     .replace(/\[chat=[^\]]*\]([\s\S]*?)\[\/chat\]/gi, "$1")
     .replace(/\[(img|icon)[^\]]*\]([\s\S]*?)\[\/(img|icon)\]/gi, (_m, _t, src: string) => src)
@@ -86,10 +90,38 @@ export function bbToPlain(bb: string): string {
   return bb
     .replace(/\[br\]/gi, "\n")
     .replace(/\[user=all[^\]]*\]([\s\S]*?)\[\/user\]/gi, "@все")
+    .replace(/\[user=(\d+)[^\]]*\]([\s\S]*?)\[\/user\]/gi, (_m, id: string, name: string) => mentionLabel(name, id))
     .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, "$2 ($1)")
     .replace(/\[disk=\d+\]/gi, "")
     .replace(/\[\/?[a-z*]+(=[^\]]*)?( [^\]]*)?\]/gi, "")
     .trim();
+}
+
+// ---------- упоминания ----------
+// Метка упоминания — обычный текст «@Имя Фамилия [id]». Её видно в Telegram, её копируют
+// из меню /chat, и она переживает копирование и вставку в любом клиенте.
+
+export function mentionLabel(name: string, id: number | string): string {
+  const clean = name.replace(/\[[^\]]*\]/g, "").replace(/[@\[\]\n]/g, " ").replace(/\s+/g, " ").trim() || "Без имени";
+  return `@${clean} [${id}]`;
+}
+
+// Метка: перед «@» — начало строки или не буква, не цифра и не точка (почта a@b.ru [1] не метка);
+// имя — до пяти слов, каждое с заглавной буквы (буквы, дефис, точка, апостроф); дальше пробел
+// и [id] из цифр. Так «@ivan глянь тикет [123]» меткой не считается.
+const LEAD = "(^|[^\\p{L}\\p{N}_.@])";
+const WORD = "\\p{Lu}[\\p{L}.'’-]*";
+const NAME = `${WORD}(?: ${WORD}){0,4}`;
+const TOKEN = new RegExp(`${LEAD}@(${NAME}) \\[(\\d{1,10})\\]`, "gu");
+const ALL = new RegExp(`${LEAD}@все(?![\\p{L}\\p{N}_])`, "gu");
+const WRAPPED = new RegExp(`\\[code\\]\\s*(@${NAME} \\[\\d{1,10}\\]|@все)\\s*\\[\\/code\\]`, "giu");
+
+// Метки в тексте из Telegram → упоминания портала. Если при вставке сохранилось моноширинное
+// оформление метки — снимаем его; внутри настоящих блоков кода ничего не трогаем.
+export function mentionsToBb(bb: string): string {
+  return bb.replace(WRAPPED, "$1").split(/(\[code\][\s\S]*?\[\/code\])/i).map((part, i) => i % 2 ? part : part
+    .replace(TOKEN, (m, lead: string, name: string, id: string) => name.length > 60 ? m : `${lead}[USER=${id}]${name}[/USER]`)
+    .replace(ALL, "$1[USER=all]все[/USER]")).join("");
 }
 
 export interface TgEntity {

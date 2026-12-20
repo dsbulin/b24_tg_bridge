@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bbToHtml, bbToPlain, entitiesToBb } from "../src/markup";
+import { bbToHtml, bbToPlain, entitiesToBb, mentionsToBb } from "../src/markup";
 
 describe("bbToHtml", () => {
   it("жирный, курсив, ссылка — как в пробе 1", () => {
@@ -14,8 +14,10 @@ describe("bbToHtml", () => {
       .toBe("Текст\n<blockquote>цитата 1\nцитата 2</blockquote>\nдальше");
   });
   it("упоминания", () => {
-    expect(bbToHtml("[USER=1 REPLACE]Анна Смирнова[/USER] создал чат")).toBe("<b>Анна Смирнова</b> создал чат");
-    expect(bbToHtml("[user=all]всем[/user] привет")).toBe("@все привет");
+    expect(bbToHtml("[USER=1 REPLACE]Анна Смирнова[/USER] создал чат")).toBe("<code>@Анна Смирнова [1]</code> создал чат");
+    expect(bbToHtml("[user=all]всем[/user] привет")).toBe("<code>@все</code> привет");
+    expect(bbToHtml("[USER=64]Мария Иванова[/USER] и [USER=7][b]Иван[/b][/USER], гляньте"))
+      .toBe("<code>@Мария Иванова [64]</code> и <code>@Иван [7]</code>, гляньте");
   });
   it("код в строку и блоком, внутри не трогаем", () => {
     expect(bbToHtml("[code]a[b]x[/b][/code]")).toBe("<code>a[b]x[/b]</code>");
@@ -83,5 +85,34 @@ describe("ссылки из портала", () => {
     expect(safeHref("javascript:alert(1)")).toBe(false);
     expect(safeHref("data:text/html,x")).toBe(false);
     expect(bbToHtml("[url=javascript:alert(1)]жми[/url]")).not.toContain("<a");
+  });
+});
+
+describe("упоминания", () => {
+  it("в архиве и запасном тексте — та же метка", () => {
+    expect(bbToPlain("[USER=64]Мария Иванова[/USER] привет")).toBe("@Мария Иванова [64] привет");
+  });
+  it("метка из Telegram → упоминание портала", () => {
+    expect(mentionsToBb("@Мария Иванова [64] посмотри договор")).toBe("[USER=64]Мария Иванова[/USER] посмотри договор");
+    expect(mentionsToBb("Коллеги, @Иван Петров [7] и @Анна [8].")).toBe("Коллеги, [USER=7]Иван Петров[/USER] и [USER=8]Анна[/USER].");
+    expect(mentionsToBb("@все, созвон в 15:00")).toBe("[USER=all]все[/USER], созвон в 15:00");
+  });
+  it("моноширинная обёртка метки снимается", () => {
+    expect(mentionsToBb(entitiesToBb("@Анна [8] глянь", [{ type: "code", offset: 0, length: 9 }])))
+      .toBe("[USER=8]Анна[/USER] глянь");
+  });
+  it("не трогает почту, @всем и блоки кода", () => {
+    expect(mentionsToBb("пишите на a@b.ru [1]")).toBe("пишите на a@b.ru [1]");
+    expect(mentionsToBb("@всем привет")).toBe("@всем привет");
+    expect(mentionsToBb("[code]x = @Анна [8] + 1[/code]")).toBe("[code]x = @Анна [8] + 1[/code]");
+    expect(mentionsToBb("@ivan глянь тикет [123]")).toBe("@ivan глянь тикет [123]");
+    expect(mentionsToBb("@Ivan Petrov [5] ok")).toBe("[USER=5]Ivan Petrov[/USER] ok");
+    expect(mentionsToBb("см. @Анна [8a]")).toBe("см. @Анна [8a]");
+    expect(mentionsToBb("(@Анна-Мария О'Нил [12])")).toBe("([USER=12]Анна-Мария О'Нил[/USER])");
+  });
+  it("туда и обратно", () => {
+    const html = bbToHtml("[USER=64]Мария Иванова[/USER] и [USER=all]все[/USER]");
+    const seen = html.replace(/<[^>]+>/g, "");
+    expect(mentionsToBb(seen)).toBe("[USER=64]Мария Иванова[/USER] и [USER=all]все[/USER]");
   });
 });

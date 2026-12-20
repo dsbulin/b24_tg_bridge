@@ -17,7 +17,8 @@
     "link": "node scripts/link.mjs",
     "unlink": "node scripts/unlink.mjs",
     "history": "node scripts/history.mjs",
-    "whoami": "node scripts/whoami.mjs"
+    "whoami": "node scripts/whoami.mjs",
+    "commands": "node scripts/commands.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.0.0",

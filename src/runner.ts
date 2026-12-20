@@ -4,7 +4,8 @@ import { DurableObject } from "cloudflare:workers";
 import { b24, download, Env, portalMessageUrl, portalWebhook, RetryLater, tg, TgError, tgForm } from "./api";
 import { formatSize, PlannedFile, planGroups, PortalFile, safeFileName, TG_DOWNLOAD_LIMIT, TgFile, tgFileOf } from "./files";
 import { captionHeader, fitHtml } from "./format";
-import { B24Quote, bbToHtml, bbToPlain, entitiesToBb, escapeHtml, extractB24Quotes, TgEntity } from "./markup";
+import { B24Quote, bbToHtml, bbToPlain, entitiesToBb, escapeHtml, extractB24Quotes, mentionsToBb, TgEntity } from "./markup";
+import { buildMenu, Member, MENU_TTL_MS, parseChatCommand } from "./menu";
 import { pickBotReaction, PortalReaction, tgToB24Reaction } from "./reactions";
 
 const POLL_MS = 10_000;
@@ -38,6 +39,9 @@ export class PortalRunner extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS tg_queue (
       update_id INTEGER PRIMARY KEY, payload TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, last_error TEXT)`);
+    // Меню /chat и подсказки, которые надо удалить по сроку. Участников не храним — их спрашиваем у портала.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS menus (
+      tg_message_id INTEGER PRIMARY KEY, thread_id INTEGER, expires_at INTEGER NOT NULL)`);
   }
 
   // Вызывается раз в минуту из расписания: будильник должен стоять всегда.
@@ -77,8 +81,16 @@ export class PortalRunner extends DurableObject<Env> {
     if (at === null || at > soon) await this.ctx.storage.setAlarm(soon);
   }
 
+  // Запомнить сообщение бота, которое удалить через 10 минут (подсказка из index.ts).
+  async trackMenu(portalKey: string, tgMessageId: number, threadId: number | null): Promise<void> {
+    await this.ctx.storage.put("portalKey", portalKey);
+    this.sql.exec("INSERT OR REPLACE INTO menus (tg_message_id, thread_id, expires_at) VALUES (?, ?, ?)", tgMessageId, threadId, Date.now() + MENU_TTL_MS);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + POLL_MS);
+  }
+
   async alarm(): Promise<void> {
     try {
+      await this.expireMenus(); // первым шагом: работает, даже если портал выключен
       const key = await this.ctx.storage.get<string>("portalKey");
       if (!key) return;
       const portal = await this.env.DB.prepare("SELECT * FROM portals WHERE key = ?").bind(key).first<Portal>();
@@ -154,6 +166,10 @@ export class PortalRunner extends DurableObject<Env> {
     if (!link) return;
     const webhook = portalWebhook(this.env, portal.key);
 
+    // Команда меню в портал не уходит.
+    const cmd = msgs.length === 1 && first.text ? parseChatCommand(first.text) : null;
+    if (cmd) return this.openMenu(portal, link, first, cmd.filter);
+
     // Подпись альбома — у одного из элементов (обычно у первого).
     const withText = msgs.find((m) => (m.text ?? m.caption ?? "").trim()) ?? first;
     const text: string = withText.text ?? withText.caption ?? "";
@@ -176,7 +192,8 @@ export class PortalRunner extends DurableObject<Env> {
     }
     if (!files.length && !text.trim()) return;
 
-    let bb = entitiesToBb(text, entities);
+    // Метки «@Имя [id]» становятся упоминаниями; цитата добавляется после — в ней метки не трогаем.
+    let bb = mentionsToBb(entitiesToBb(text, entities));
     const quote: string | undefined = first.quote?.text;
     if (quote) bb = quote.split("\n").map((l: string) => `>>${l}`).join("\n") + (bb ? "\n" + bb : "");
 
@@ -576,6 +593,72 @@ export class PortalRunner extends DurableObject<Env> {
     const state = row.reactions ? JSON.parse(row.reactions) : {};
     state.ownerFromTg = [...after];
     await this.env.DB.prepare("UPDATE messages SET reactions = ? WHERE id = ?").bind(JSON.stringify(state), row.id).run();
+  }
+
+  // ---------- меню /chat ----------
+
+  // Команда удаляется, старое меню топика тоже; участников спрашиваем у портала сейчас.
+  private async openMenu(portal: Portal, link: Link, cmd: any, filter: string): Promise<void> {
+    const chatId = Number(this.env.TG_OWNER_ID);
+    await this.deleteTg(cmd.message_id);
+    for (const r of this.sql.exec<{ tg_message_id: number }>("SELECT tg_message_id FROM menus WHERE thread_id = ?", link.tg_thread_id).toArray()) {
+      if (await this.deleteTg(r.tg_message_id)) this.sql.exec("DELETE FROM menus WHERE tg_message_id = ?", r.tg_message_id);
+    }
+    let text: string;
+    try {
+      const webhook = portalWebhook(this.env, portal.key);
+      const dialog = `chat${link.b24_chat_id}`;
+      const info = await b24<any>(webhook, "im.dialog.get", { DIALOG_ID: dialog }).catch(() => null);
+      const members: Member[] = [];
+      let lastId = 0;
+      for (let page = 0; page < 5; page++) { // до 1000 человек
+        const res = await b24<Member[]>(webhook, "im.dialog.users.list", { DIALOG_ID: dialog, LIMIT: 200, LAST_ID: lastId });
+        const list = Array.isArray(res) ? res : [];
+        members.push(...list);
+        if (list.length < 200) break;
+        lastId = Number(list[list.length - 1].id);
+      }
+      text = buildMenu({ title: (info?.name as string) || link.title, members, ownerId: portal.owner_user_id, filter });
+    } catch (e) {
+      text = `Не удалось получить участников чата из портала: ${escapeHtml(String(e).slice(0, 200))}`;
+    }
+    const sent = await tg(this.env, "sendMessage", {
+      chat_id: chatId,
+      message_thread_id: link.tg_thread_id,
+      text,
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+      reply_markup: { inline_keyboard: [
+        [{ text: "Открыть чат в портале", url: portalMessageUrl(portal.domain, link.b24_chat_id) }],
+        [{ text: "Закрыть", callback_data: "close" }],
+      ] },
+    });
+    this.sql.exec("INSERT OR REPLACE INTO menus (tg_message_id, thread_id, expires_at) VALUES (?, ?, ?)",
+      sent.message_id, link.tg_thread_id, Date.now() + MENU_TTL_MS);
+  }
+
+  // Удалить меню с истёкшим сроком. Telegram недоступен — попробуем на следующем тике.
+  private async expireMenus(): Promise<void> {
+    const due = this.sql.exec<{ tg_message_id: number }>("SELECT tg_message_id FROM menus WHERE expires_at <= ?", Date.now()).toArray();
+    for (const r of due) {
+      try {
+        await this.deleteTg(r.tg_message_id, true);
+      } catch (e) {
+        if (e instanceof RetryLater) return;
+      }
+      this.sql.exec("DELETE FROM menus WHERE tg_message_id = ?", r.tg_message_id);
+    }
+  }
+
+  // true — удалено или его уже нет. Ошибку сети пробрасываем только по просьбе.
+  private async deleteTg(messageId: number, throwRetry = false): Promise<boolean> {
+    try {
+      await tg(this.env, "deleteMessage", { chat_id: Number(this.env.TG_OWNER_ID), message_id: messageId });
+      return true;
+    } catch (e) {
+      if (e instanceof RetryLater && throwRetry) throw e;
+      return e instanceof TgError && /not found/i.test(e.description);
+    }
   }
 
   // ---------- служебное ----------

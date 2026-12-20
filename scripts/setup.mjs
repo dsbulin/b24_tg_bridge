@@ -39,14 +39,17 @@ await dress("права администратора по умолчанию (н
 await dress("описание бота", async () => {
   await tg(v.TG_BOT_TOKEN, "setMyShortDescription", { short_description: "Личный мост чатов Битрикс24 ↔ Telegram. Отвечает только владельцу." });
   await tg(v.TG_BOT_TOKEN, "setMyDescription", { description: "Мост чатов Битрикс24 ↔ Telegram. Каждый чат портала — отдельный топик. Бот личный: отвечает только своему владельцу." });
-  await tg(v.TG_BOT_TOKEN, "deleteMyCommands", {});
+  await tg(v.TG_BOT_TOKEN, "setMyCommands", {
+    commands: [{ command: "chat", description: "Участники чата портала — для упоминаний" }],
+    scope: { type: "chat", chat_id: Number(v.TG_OWNER_ID) },
+  });
 });
 await dress("картинка бота", () =>
   tgUpload(v.TG_BOT_TOKEN, "setMyProfilePhoto", { photo: { type: "static", photo: "attach://avatar" } }, { avatar: { path: join(ROOT, "assets", "avatar.jpg"), type: "image/jpeg" } }));
 await tg(v.TG_BOT_TOKEN, "setWebhook", {
   url: `${base}/tg/${v.TG_PATH_SECRET}`,
   secret_token: v.TG_WEBHOOK_SECRET,
-  allowed_updates: ["message", "edited_message", "message_reaction"],
+  allowed_updates: ["message", "edited_message", "message_reaction", "callback_query"],
   max_connections: 10,
 });
 const info = await tg(v.TG_BOT_TOKEN, "getWebhookInfo");

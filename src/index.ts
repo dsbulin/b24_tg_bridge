@@ -1,5 +1,6 @@
 // Вход моста. Снаружи — только вебхук Telegram. Битрикс24 мост опрашивает сам (runner.ts).
-import { Env, tg } from "./api";
+import { Env, tg, TgError } from "./api";
+import { isStartCommand, parseChatCommand } from "./menu";
 export { PortalRunner } from "./runner";
 
 function notFound(): Response {
@@ -59,6 +60,21 @@ export default {
       return new Response("ok");
     }
 
+    // Кнопка «Закрыть» под меню — удалить это сообщение. Исполнитель не нужен:
+    // если меню ещё числится у него, по сроку он получит «нет такого сообщения» и забудет его.
+    const cq = update.callback_query;
+    if (cq) {
+      if (String(cq.from?.id) !== owner) return new Response("ok");
+      let gone = true;
+      if (cq.data === "close" && cq.message) {
+        gone = await tg(env, "deleteMessage", { chat_id: cq.message.chat.id, message_id: cq.message.message_id })
+          .then(() => true, (e) => e instanceof TgError && /not found/i.test(e.description));
+      }
+      await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, ...(gone ? {} : { text: "Не получилось удалить — удалите сообщение вручную" }) })
+        .catch(() => undefined);
+      return new Response("ok");
+    }
+
     const msg = update.message;
     if (!msg) return new Response("ok"); // правки — следующие шаги
     // Бот работает только с владельцем и только в личке. Остальным — молчание.
@@ -69,8 +85,21 @@ export default {
     const link = thread
       ? await env.DB.prepare("SELECT portal_key FROM links WHERE tg_thread_id = ? AND enabled = 1").bind(thread).first<{ portal_key: string }>()
       : null;
+    if (isStartCommand(msg.text ?? "")) return new Response("ok");
+    if (!link && parseChatCommand(msg.text ?? "")) {
+      // Меню — только в топике привязанного чата. Команду убираем, подсказка удалится сама.
+      await tg(env, "deleteMessage", { chat_id: Number(owner), message_id: msg.message_id }).catch(() => undefined);
+      const hint = await tg(env, "sendMessage", {
+        chat_id: Number(owner),
+        ...(thread ? { message_thread_id: thread } : {}),
+        text: (thread ? "Этот топик не привязан к чату портала. " : "") + "Меню открывается в топике нужного чата: зайдите в топик и отправьте /chat.",
+        reply_markup: { inline_keyboard: [[{ text: "Закрыть", callback_data: "close" }]] },
+      }).catch(() => null);
+      const any = await env.DB.prepare("SELECT key FROM portals WHERE enabled = 1 ORDER BY key LIMIT 1").first<{ key: string }>();
+      if (hint && any) await env.RUNNER.get(env.RUNNER.idFromName(any.key)).trackMenu(any.key, hint.message_id, thread ?? null);
+      return new Response("ok");
+    }
     if (!link) {
-      if (msg.text === "/start") return new Response("ok");
       await tg(env, "sendMessage", {
         chat_id: Number(owner),
         ...(thread ? { message_thread_id: thread } : {}),
