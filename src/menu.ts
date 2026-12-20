@@ -1,8 +1,8 @@
-// Меню /chat: разбор команды и текст меню. Чистые функции — их проверяет test/menu.test.ts.
+// Меню /chat: разбор команды и rich-сообщение меню (Bot API 10.1+). Чистые функции — их проверяет test/menu.test.ts.
 import { escapeHtml, mentionLabel } from "./markup";
 
 export const MENU_TTL_MS = 10 * 60_000; // меню и подсказки удаляются сами через 10 минут
-const MAX_HTML = 3900; // Telegram принимает до 4096 символов; оставляем запас
+const MAX_ROWS = 400; // в rich-сообщении до 500 блоков, каждая строка таблицы — блок
 
 // «/chat», «/chat@имябота», «/chat часть имени». Остальные тексты — не команда.
 export function parseChatCommand(text: string): { filter: string } | null {
@@ -42,33 +42,45 @@ export function visibleMembers(list: Member[]): Member[] {
     .sort((a, b) => norm(a.last_name || memberName(a)).localeCompare(norm(b.last_name || memberName(b)), "ru"));
 }
 
-// Текст меню в HTML. Каждая метка — моноширинная: нажатие в Telegram копирует её.
-export function buildMenu(o: { title: string; members: Member[]; ownerId: number; filter: string }): string {
+export const HOW_TO = "Нажмите на упоминание в левой колонке — оно скопируется. Вставьте его в сообщение в этом топике: " +
+  "в портале это будет упоминание, и человек получит уведомление. «@все» — весь чат. Поиск по имени: /chat часть имени.";
+
+const attr = (s: string) => escapeHtml(s).replace(/"/g, "&quot;");
+
+// Кнопки внутри rich-сообщения: «Открыть чат в портале» синяя, «Закрыть» красная.
+function buttons(chatUrl?: string): string {
+  return `<tg-button-row align="center">` +
+    (chatUrl ? `<tg-button type="url" style="primary" url="${attr(chatUrl)}">Открыть чат в портале</tg-button>` : "") +
+    `<tg-button type="callback_data" style="danger" data="close">Закрыть</tg-button></tg-button-row>`;
+}
+
+// Короткое служебное сообщение с кнопкой «Закрыть» (подсказка, ошибка).
+export function richNotice(text: string, chatUrl?: string): string {
+  return `<p>${escapeHtml(text)}</p>${buttons(chatUrl)}`;
+}
+
+// Меню: заголовок, свёрнутая инструкция, таблица «упоминание — кто это», кнопки.
+// Упоминание — моноширинное: нажатие копирует его.
+export function buildRichMenu(o: { title: string; members: Member[]; ownerId: number; filter: string }, chatUrl: string): string {
   const people = visibleMembers(o.members);
   const shown = o.filter ? people.filter((u) => norm(memberName(u)).includes(norm(o.filter))) : people;
-  const head = [
-    `<b>${escapeHtml(o.title)}</b>`,
-    o.filter
-      ? `Участники с «${escapeHtml(o.filter)}» в имени: ${shown.length} из ${people.length}.`
-      : `Участников: ${people.length}.`,
-    "Нажмите на строку — она скопируется. Вставьте её в сообщение, и человек получит упоминание в портале.",
-    "",
-  ];
-  if (!o.filter) head.push("<code>@все</code> — весь чат");
-  if (!shown.length) head.push("Никого не нашлось. Отправьте /chat без слов, чтобы увидеть всех.");
-
-  const lines: string[] = [];
-  let size = head.join("\n").length;
-  let n = 0;
-  for (const u of shown) {
-    const notes = [Number(u.id) === o.ownerId ? "вы" : (u.work_position ?? "").trim(), u.extranet || u.type === "extranet" || u.type === "guest" ? "внешний" : ""]
-      .filter(Boolean).map((x) => escapeHtml(x)).join(" · ");
-    const line = `<code>${escapeHtml(mentionLabel(memberName(u), u.id))}</code>${notes ? ` — ${notes}` : ""}`;
-    if (size + line.length + 120 > MAX_HTML) break;
-    lines.push(line);
-    size += line.length + 1;
-    n++;
+  const rows = o.filter ? [] : [["@все", "весь чат"]];
+  for (const u of shown.slice(0, MAX_ROWS)) {
+    const who = [Number(u.id) === o.ownerId ? "вы" : (u.work_position ?? "").trim(),
+      u.extranet || u.type === "extranet" || u.type === "guest" ? "внешний" : ""].filter(Boolean).join(" · ");
+    rows.push([mentionLabel(memberName(u), u.id), who || "—"]);
   }
-  if (n < shown.length) lines.push("", `Показаны ${n} из ${shown.length}. Уточните: /chat часть имени`);
-  return [...head, ...lines].join("\n");
+  const parts = [
+    `<h3>${escapeHtml(o.title)}</h3>`,
+    `<p>${o.filter ? `С «${escapeHtml(o.filter)}» в имени: ${shown.length} из ${people.length}` : `Участников: ${people.length}`}</p>`,
+    `<details><summary>Как упомянуть человека</summary><p>${escapeHtml(HOW_TO)}</p></details>`,
+  ];
+  if (rows.length) {
+    parts.push(`<table bordered striped compact><tr><th>Упоминание</th><th>Кто это</th></tr>` +
+      rows.map(([label, who]) => `<tr><td><code>${escapeHtml(label)}</code></td><td>${escapeHtml(who)}</td></tr>`).join("") + `</table>`);
+  }
+  if (!shown.length) parts.push("<p>Никого не нашлось. Отправьте /chat без слов, чтобы увидеть всех.</p>");
+  if (shown.length > MAX_ROWS) parts.push(`<p>И ещё ${shown.length - MAX_ROWS}. Уточните: /chat часть имени</p>`);
+  parts.push(buttons(chatUrl));
+  return parts.join("");
 }

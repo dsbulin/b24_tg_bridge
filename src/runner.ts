@@ -5,7 +5,7 @@ import { b24, download, Env, portalMessageUrl, portalWebhook, RetryLater, tg, Tg
 import { formatSize, PlannedFile, planGroups, PortalFile, safeFileName, TG_DOWNLOAD_LIMIT, TgFile, tgFileOf } from "./files";
 import { captionHeader, fitHtml } from "./format";
 import { B24Quote, bbToHtml, bbToPlain, entitiesToBb, escapeHtml, extractB24Quotes, mentionsToBb, TgEntity } from "./markup";
-import { buildMenu, Member, MENU_TTL_MS, parseChatCommand } from "./menu";
+import { buildRichMenu, Member, MENU_TTL_MS, parseChatCommand, richNotice } from "./menu";
 import { pickBotReaction, PortalReaction, tgToB24Reaction } from "./reactions";
 
 const POLL_MS = 10_000;
@@ -61,8 +61,10 @@ export class PortalRunner extends DurableObject<Env> {
   }
 
   // Состояние очереди из Telegram — для разбора сбоев (без текста сообщений).
-  async queueState(): Promise<unknown[]> {
-    return this.sql.exec<any>("SELECT update_id, attempts, next_at, last_error, payload FROM tg_queue ORDER BY update_id").toArray()
+  async queueState(): Promise<unknown> {
+    const menus = this.sql.exec<any>("SELECT tg_message_id, thread_id, expires_at FROM menus ORDER BY expires_at").toArray()
+      .map((r) => ({ ...r, expires_at: new Date(r.expires_at).toISOString() }));
+    const queue = this.sql.exec<any>("SELECT update_id, attempts, next_at, last_error, payload FROM tg_queue ORDER BY update_id").toArray()
       .map((r) => {
         const u = JSON.parse(r.payload);
         const m = u.message ?? {};
@@ -70,6 +72,7 @@ export class PortalRunner extends DurableObject<Env> {
           kinds: Object.keys(m).filter((k) => !["chat", "from", "text", "caption", "entities", "caption_entities"].includes(k)),
           media_group_id: m.media_group_id, sizes: [m.document?.file_size, m.video?.file_size, m.photo?.at(-1)?.file_size].filter(Boolean) };
       });
+    return { queue, menus };
   }
 
   // Сообщение из Telegram: в очередь и будильник как можно скорее.
@@ -604,7 +607,9 @@ export class PortalRunner extends DurableObject<Env> {
     for (const r of this.sql.exec<{ tg_message_id: number }>("SELECT tg_message_id FROM menus WHERE thread_id = ?", link.tg_thread_id).toArray()) {
       if (await this.deleteTg(r.tg_message_id)) this.sql.exec("DELETE FROM menus WHERE tg_message_id = ?", r.tg_message_id);
     }
-    let text: string;
+    const chatUrl = portalMessageUrl(portal.domain, link.b24_chat_id);
+    const where = { chat_id: chatId, message_thread_id: link.tg_thread_id };
+    let html: string;
     try {
       const webhook = portalWebhook(this.env, portal.key);
       const dialog = `chat${link.b24_chat_id}`;
@@ -618,21 +623,11 @@ export class PortalRunner extends DurableObject<Env> {
         if (list.length < 200) break;
         lastId = Number(list[list.length - 1].id);
       }
-      text = buildMenu({ title: (info?.name as string) || link.title, members, ownerId: portal.owner_user_id, filter });
+      html = buildRichMenu({ title: (info?.name as string) || link.title, members, ownerId: portal.owner_user_id, filter }, chatUrl);
     } catch (e) {
-      text = `Не удалось получить участников чата из портала: ${escapeHtml(String(e).slice(0, 200))}`;
+      html = richNotice(`Не удалось получить участников чата из портала: ${String(e).slice(0, 200)}`, chatUrl);
     }
-    const sent = await tg(this.env, "sendMessage", {
-      chat_id: chatId,
-      message_thread_id: link.tg_thread_id,
-      text,
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      reply_markup: { inline_keyboard: [
-        [{ text: "Открыть чат в портале", url: portalMessageUrl(portal.domain, link.b24_chat_id) }],
-        [{ text: "Закрыть", callback_data: "close" }],
-      ] },
-    });
+    const sent = await tg(this.env, "sendRichMessage", { ...where, rich_message: { html, skip_entity_detection: true } });
     this.sql.exec("INSERT OR REPLACE INTO menus (tg_message_id, thread_id, expires_at) VALUES (?, ?, ?)",
       sent.message_id, link.tg_thread_id, Date.now() + MENU_TTL_MS);
   }

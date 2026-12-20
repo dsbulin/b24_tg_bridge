@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mentionsToBb } from "../src/markup";
-import { buildMenu, isStartCommand, Member, parseChatCommand } from "../src/menu";
+import { buildRichMenu, isStartCommand, Member, parseChatCommand, richNotice } from "../src/menu";
 
 describe("команды", () => {
   it("/chat с фильтром и без", () => {
@@ -25,38 +25,51 @@ const members: Member[] = [
   { id: 10, name: "Уволенный Сотрудник", active: false },
 ];
 
+const URL = "https://acme.bitrix24.ru/online/?IM_DIALOG=chat42&x=1";
+const menu = (filter: string, list = members) => buildRichMenu({ title: "Проба <моста>", members: list, ownerId: 1, filter }, URL);
+const row = (label: string, who: string) => `<tr><td><code>${label}</code></td><td>${who}</td></tr>`;
+
 describe("меню", () => {
-  it("все участники метками, без ботов и уволенных, по фамилии", () => {
-    const html = buildMenu({ title: "Проба <моста>", members, ownerId: 1, filter: "" });
-    expect(html).toContain("<b>Проба &lt;моста&gt;</b>");
-    expect(html).toContain("Участников: 3.");
-    expect(html).toContain("<code>@все</code>");
-    expect(html).toContain("<code>@Мария Иванова [64]</code> — бухгалтер &lt;гл.&gt;");
-    expect(html).toContain("<code>@Анна Смирнова [1]</code> — вы");
-    expect(html).toContain("<code>@Пётр Ёлкин [7]</code> — внешний");
+  it("заголовок, свёрнутая инструкция, таблица и цветные кнопки", () => {
+    const html = menu("");
+    expect(html).toContain("<h3>Проба &lt;моста&gt;</h3>");
+    expect(html).toContain("<p>Участников: 3</p>");
+    expect(html).toContain("<details><summary>Как упомянуть человека</summary>");
+    expect(html).toContain("<tr><th>Упоминание</th><th>Кто это</th></tr>");
+    expect(html).toContain(row("@все", "весь чат"));
+    expect(html).toContain(row("@Мария Иванова [64]", "бухгалтер &lt;гл.&gt;"));
+    expect(html).toContain(row("@Анна Смирнова [1]", "вы"));
+    expect(html).toContain(row("@Пётр Ёлкин [7]", "внешний"));
     expect(html).not.toContain("[9]");
     expect(html).not.toContain("[10]");
-    expect(html.indexOf("Ёлкин")).toBeLessThan(html.indexOf("Иванова"));
+    expect(html.indexOf("Ёлкин")).toBeLessThan(html.indexOf("Иванова [64]"));
+    expect(html).toContain('style="primary" url="https://acme.bitrix24.ru/online/?IM_DIALOG=chat42&amp;x=1"');
+    expect(html).toContain('<tg-button type="callback_data" style="danger" data="close">Закрыть</tg-button>');
   });
   it("фильтр по части имени, ё = е", () => {
-    const html = buildMenu({ title: "Чат", members, ownerId: 1, filter: "елк" });
+    const html = menu("елк");
     expect(html).toContain("1 из 3");
     expect(html).toContain("@Пётр Ёлкин [7]");
-    expect(html).not.toContain("Иванова");
-    expect(html).not.toContain("@все");
+    expect(html).not.toContain("[64]");
+    expect(html).not.toContain(row("@все", "весь чат"));
   });
-  it("никого не нашлось", () => {
-    expect(buildMenu({ title: "Чат", members, ownerId: 1, filter: "zzz" })).toContain("Никого не нашлось");
+  it("никого не нашлось — без пустой таблицы", () => {
+    const html = menu("zzz");
+    expect(html).toContain("Никого не нашлось");
+    expect(html).not.toContain("<table");
   });
-  it("большой чат обрезается с подсказкой и влезает в сообщение", () => {
-    const many: Member[] = Array.from({ length: 300 }, (_, i) => ({ id: 1000 + i, name: `Сотрудник Номер${i}`, last_name: `Номер${i}`, active: true }));
-    const html = buildMenu({ title: "Большой", members: many, ownerId: 1, filter: "" });
-    expect(html.length).toBeLessThanOrEqual(3900);
-    expect(html).toMatch(/Показаны \d+ из 300/);
+  it("большой чат обрезается с подсказкой", () => {
+    const many: Member[] = Array.from({ length: 450 }, (_, i) => ({ id: 1000 + i, name: `Сотрудник Номер${i}`, last_name: `Номер${i}`, active: true }));
+    const html = menu("", many);
+    expect(html.split("<tr>").length - 1).toBeLessThanOrEqual(402);
+    expect(html).toContain("И ещё 50.");
+    expect(html.length).toBeLessThan(32768);
   });
-  it("метка из меню после копирования становится упоминанием", () => {
-    const html = buildMenu({ title: "Чат", members, ownerId: 1, filter: "иван" });
-    const label = html.match(/<code>(@[^<]+)<\/code>/)![1];
+  it("упоминание из меню после копирования становится упоминанием портала", () => {
+    const label = menu("иван").match(/<td><code>(@[^<]+)<\/code><\/td>/)![1];
     expect(mentionsToBb(`${label}, глянь`)).toBe("[USER=64]Мария Иванова[/USER], глянь");
+  });
+  it("служебное сообщение с кнопкой «Закрыть»", () => {
+    expect(richNotice("Текст <1>")).toBe('<p>Текст &lt;1&gt;</p><tg-button-row align="center"><tg-button type="callback_data" style="danger" data="close">Закрыть</tg-button></tg-button-row>');
   });
 });

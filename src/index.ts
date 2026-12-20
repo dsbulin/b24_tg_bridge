@@ -1,6 +1,6 @@
 // Вход моста. Снаружи — только вебхук Telegram. Битрикс24 мост опрашивает сам (runner.ts).
 import { Env, tg, TgError } from "./api";
-import { isStartCommand, parseChatCommand } from "./menu";
+import { isStartCommand, parseChatCommand, richNotice } from "./menu";
 export { PortalRunner } from "./runner";
 
 function notFound(): Response {
@@ -89,11 +89,11 @@ export default {
     if (!link && parseChatCommand(msg.text ?? "")) {
       // Меню — только в топике привязанного чата. Команду убираем, подсказка удалится сама.
       await tg(env, "deleteMessage", { chat_id: Number(owner), message_id: msg.message_id }).catch(() => undefined);
-      const hint = await tg(env, "sendMessage", {
+      const hint = await tg(env, "sendRichMessage", {
         chat_id: Number(owner),
         ...(thread ? { message_thread_id: thread } : {}),
-        text: (thread ? "Этот топик не привязан к чату портала. " : "") + "Меню открывается в топике нужного чата: зайдите в топик и отправьте /chat.",
-        reply_markup: { inline_keyboard: [[{ text: "Закрыть", callback_data: "close" }]] },
+        rich_message: { html: richNotice((thread ? "Этот топик не привязан к чату портала. " : "") +
+          "Меню открывается в топике нужного чата: зайдите в топик и отправьте /chat."), skip_entity_detection: true },
       }).catch(() => null);
       const any = await env.DB.prepare("SELECT key FROM portals WHERE enabled = 1 ORDER BY key LIMIT 1").first<{ key: string }>();
       if (hint && any) await env.RUNNER.get(env.RUNNER.idFromName(any.key)).trackMenu(any.key, hint.message_id, thread ?? null);
