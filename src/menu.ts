@@ -4,7 +4,8 @@ import { escapeHtml, mentionLabel } from "./markup";
 export const MENU_TTL_MS = 10 * 60_000; // меню и подсказки удаляются сами через 10 минут
 const MAX_ROWS = 200; // rich-сообщение: до 500 блоков
 const ROWS_BUDGET = 28_000; // и до 32 768 символов; остальное — заголовок, инструкция, кнопки
-const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+// Обрезка по символам, а не по половинкам UTF-16: эмодзи в имени не рвётся пополам.
+const cut = (s: string, n: number) => { const a = [...s]; return a.length > n ? a.slice(0, n - 1).join("") + "…" : s; };
 
 // «/chat», «/chat@имябота», «/chat часть имени». Остальные тексты — не команда.
 export function parseChatCommand(text: string): { filter: string } | null {

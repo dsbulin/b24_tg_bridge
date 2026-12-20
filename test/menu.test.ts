@@ -79,4 +79,8 @@ describe("меню", () => {
     expect(html).toMatch(/И ещё \d+\./);
     expect(html).toContain("Закрыть</tg-button>");
   });
+  it("обрезка не рвёт эмодзи пополам", () => {
+    const html = menu("", [{ id: 77, name: "Аня " + "😀".repeat(100), last_name: "А", active: true }]);
+    expect(html).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
 });
