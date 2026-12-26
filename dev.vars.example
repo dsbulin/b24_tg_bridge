@@ -11,6 +11,9 @@ TG_BOT_TOKEN=
 # Числовой id вашей учётной записи Telegram: только ему бот отвечает
 TG_OWNER_ID=
 
+# Необязательно. Кабинет sms.ru, за балансом которого следит мост: SMSRU_<КЛЮЧ ПОРТАЛА>_KEY — api_id из кабинета
+# SMSRU_ACME_KEY=
+
 # Три строки ниже заполняет scripts/setup.mjs, руками не трогать
 TG_WEBHOOK_SECRET=
 TG_PATH_SECRET=

@@ -5,7 +5,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "observability": { "enabled": true },
-  // Раз в минуту обработчик будит исполнителей порталов (сам опрос — будильником каждые 10 секунд).
+  // Раз в минуту обработчик будит исполнителей порталов (сам опрос — будильником каждые 10 секунд, ночью раз в минуту).
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "b24-tg-bridge", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }

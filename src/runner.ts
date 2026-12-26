@@ -2,13 +2,15 @@
 // опрос портала и отправка в портал не гоняются друг с другом (защита от петли).
 import { DurableObject } from "cloudflare:workers";
 import { b24, download, Env, portalMessageUrl, portalWebhook, RetryLater, tg, TgError, tgForm } from "./api";
+import { decide, fetchBalance, providerName } from "./balance";
 import { formatSize, PlannedFile, planGroups, PortalFile, safeFileName, TG_DOWNLOAD_LIMIT, TgFile, tgFileOf } from "./files";
 import { captionHeader, fitHtml } from "./format";
 import { B24Quote, bbToHtml, bbToPlain, entitiesToBb, escapeHtml, extractB24Quotes, mentionsToBb, TgEntity } from "./markup";
 import { buildRichMenu, Member, MENU_TTL_MS, parseChatCommand, richNotice } from "./menu";
 import { pickBotReaction, PortalReaction, tgToB24Reaction } from "./reactions";
+import { balanceHours, NIGHT_POLL_MS, pollInterval } from "./schedule";
 
-const POLL_MS = 10_000;
+const BALANCE_MS = 3_600_000; // баланс внешних кабинетов — раз в час
 const MAX_ATTEMPTS = 5;
 const ALBUM_QUIET_MS = 2_000; // альбом из Telegram считаем собранным после 2 секунд тишины
 
@@ -48,7 +50,7 @@ export class PortalRunner extends DurableObject<Env> {
   async start(portalKey: string): Promise<void> {
     await this.ctx.storage.put("portalKey", portalKey);
     const at = await this.ctx.storage.getAlarm();
-    if (at === null || at > Date.now() + 5 * POLL_MS) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (at === null || at > Date.now() + 2 * NIGHT_POLL_MS) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
   // Досылка: прочитать последние сообщения привязанных чатов из истории портала и переслать то,
@@ -57,6 +59,13 @@ export class PortalRunner extends DurableObject<Env> {
   async catchUp(portalKey: string): Promise<void> {
     await this.ctx.storage.put("portalKey", portalKey);
     await this.ctx.storage.put("catchUp", true);
+    await this.ctx.storage.setAlarm(Date.now() + 500);
+  }
+
+  // Проверить балансы на ближайшем тике, не дожидаясь часа.
+  async checkBalancesNow(portalKey: string): Promise<void> {
+    await this.ctx.storage.put("portalKey", portalKey);
+    await this.ctx.storage.put("balanceNow", true);
     await this.ctx.storage.setAlarm(Date.now() + 500);
   }
 
@@ -88,7 +97,7 @@ export class PortalRunner extends DurableObject<Env> {
   async trackMenu(portalKey: string, tgMessageId: number, threadId: number | null): Promise<void> {
     await this.ctx.storage.put("portalKey", portalKey);
     this.sql.exec("INSERT OR REPLACE INTO menus (tg_message_id, thread_id, expires_at) VALUES (?, ?, ?)", tgMessageId, threadId, Date.now() + MENU_TTL_MS);
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + POLL_MS);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + pollInterval(Date.now()));
   }
 
   async alarm(): Promise<void> {
@@ -108,12 +117,13 @@ export class PortalRunner extends DurableObject<Env> {
         await this.ctx.storage.put("lightCatchUpAt", Date.now());
         await this.runCatchUp(portal, 10, false);
       }
+      await this.checkBalances(portal);
     } catch (e) {
       console.error("alarm", String(e));
     } finally {
       const wake = this.wakeAt ?? Infinity;
       this.wakeAt = undefined;
-      await this.ctx.storage.setAlarm(Math.min(Date.now() + POLL_MS, Math.max(wake, Date.now() + 200)));
+      await this.ctx.storage.setAlarm(Math.min(Date.now() + pollInterval(Date.now()), Math.max(wake, Date.now() + 200)));
     }
   }
 
@@ -653,6 +663,39 @@ export class PortalRunner extends DurableObject<Env> {
     } catch (e) {
       if (e instanceof RetryLater && throwRetry) throw e;
       return e instanceof TgError && /not found/i.test(e.description);
+    }
+  }
+
+  // ---------- баланс внешних кабинетов ----------
+
+  // Предупреждения уходят в чат портала от имени владельца; в Telegram их привезёт обычный опрос.
+  private async checkBalances(portal: Portal): Promise<void> {
+    const now = Date.now();
+    const forced = await this.ctx.storage.get("balanceNow");
+    if (!forced && (!balanceHours(now) || now - ((await this.ctx.storage.get<number>("balanceAt")) ?? 0) < BALANCE_MS)) return;
+    await this.ctx.storage.delete("balanceNow");
+    await this.ctx.storage.put("balanceAt", now);
+    const rows = (await this.env.DB.prepare(`SELECT b.id, b.provider, b.secret_name, b.level, b.balance, b.fails, l.b24_chat_id
+      FROM balances b JOIN links l ON l.id = b.link_id WHERE l.portal_key = ? AND l.enabled = 1 AND b.enabled = 1`).bind(portal.key)
+      .all<{ id: number; provider: string; secret_name: string; level: number; balance: number | null; fails: number; b24_chat_id: number }>()).results;
+    for (const row of rows) {
+      const name = providerName(row.provider);
+      try {
+        const key = this.env[row.secret_name];
+        if (typeof key !== "string" || !key) throw new Error(`нет секрета ${row.secret_name}`);
+        const next = decide(name, row, await fetchBalance(row.provider, key));
+        if (next.text) {
+          await b24(portalWebhook(this.env, portal.key), "im.message.add", { DIALOG_ID: `chat${row.b24_chat_id}`, MESSAGE: next.text });
+        }
+        await this.env.DB.prepare("UPDATE balances SET level = ?, balance = ?, checked_at = datetime('now'), fails = 0 WHERE id = ?")
+          .bind(next.level, next.balance, row.id).run();
+      } catch (e) {
+        console.error("balance", portal.key, row.provider, String(e));
+        await this.env.DB.prepare("UPDATE balances SET fails = fails + 1 WHERE id = ?").bind(row.id).run();
+        if (row.fails + 1 === 3) {
+          await this.notifyOwner(`Мост: баланс ${name} (${portal.key}) не проверяется, 3 попытки подряд: ${String(e).slice(0, 300)}`);
+        }
+      }
     }
   }
 

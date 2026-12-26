@@ -35,6 +35,11 @@ export default {
         await env.RUNNER.get(env.RUNNER.idFromName(catchUpKey)).catchUp(catchUpKey);
         return new Response(`catch-up ${catchUpKey}`);
       }
+      const balanceKey = url.searchParams.get("balance");
+      if (balanceKey) {
+        await env.RUNNER.get(env.RUNNER.idFromName(balanceKey)).checkBalancesNow(balanceKey);
+        return new Response(`balance ${balanceKey}`);
+      }
       const n = await startAll(env);
       return new Response(`started ${n}`);
     }
