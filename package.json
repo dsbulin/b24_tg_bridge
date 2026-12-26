@@ -1,6 +1,6 @@
 {
   "name": "b24-tg-bridge",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Мост чатов Битрикс24 ↔ Telegram: чат портала = топик в личке с ботом. Cloudflare Workers, без бота на портале.",
   "license": "MIT",
   "private": true,
